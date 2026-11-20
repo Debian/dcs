@@ -2,10 +2,14 @@ package sourcebackend
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"log"
 	"sync"
 
 	"github.com/Debian/dcs/internal/proto/sourcebackendpb"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 type GRPCServer struct {
@@ -20,6 +24,10 @@ func (s *GRPCServer) File(ctx context.Context, in *sourcebackendpb.FileRequest) 
 	log.Printf("requested filename *%s*\n", in.Path)
 	contents, err := s.Server.ReadFile(ctx, in.Path)
 	if err != nil {
+		// Map a non-existant file to gRPC status NOT_FOUND.
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, status.Error(codes.NotFound, err.Error())
+		}
 		return nil, err
 	}
 	return &sourcebackendpb.FileReply{

@@ -4,10 +4,13 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"io/fs"
 
 	"github.com/Debian/dcs/internal/proto/sourcebackendpb"
 	"github.com/Debian/dcs/internal/sourcebackend"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 func GRPCBackend(conn grpc.ClientConnInterface) Backend {
@@ -55,6 +58,9 @@ func (g *grpcBackend) Search(ctx context.Context, in *sourcebackendpb.SearchRequ
 func (g *grpcBackend) ReadFile(ctx context.Context, path string) ([]byte, error) {
 	resp, err := g.client.File(ctx, &sourcebackendpb.FileRequest{Path: path})
 	if err != nil {
+		if status.Code(err) == codes.NotFound {
+			return nil, fs.ErrNotExist
+		}
 		return nil, err
 	}
 	return resp.Contents, nil
