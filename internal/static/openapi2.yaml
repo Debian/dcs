@@ -90,6 +90,7 @@ securityDefinitions:
 definitions:
   SearchResult:
     type: "object"
+    additionalProperties: true
     required:
     - "package"
     - "path"
@@ -132,6 +133,7 @@ definitions:
           - "            xcb_connection,"
   PackageSearchResult:
     type: "object"
+    additionalProperties: true
     required:
     - "package"
     - "results"
