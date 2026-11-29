@@ -62,7 +62,7 @@ paths:
       tags:
       - "search"
       summary: "Like /search, but aggregates per package"
-      description: "The search results are currently sorted arbitrarily, but we intend to sort them by ranking eventually: https://github.com/Debian/dcs/blob/51338e934eb7ee18d00c5c18531c0790a83cb698/cmd/dcs-web/querymanager.go#L719"
+      description: "The search results are sorted by ranking."
       operationId: "searchperpackage"
       produces:
       - "application/json"
