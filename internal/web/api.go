@@ -327,9 +327,20 @@ func (a *apiserver) common(w http.ResponseWriter, r *http.Request, writeResults 
 		}
 	}()
 
-	query := r.FormValue("query")
+	// q= is the current, preferred parameter name.
+	// query= is the old name (before December 2026),
+	// which will be accepted for compatibility indefinitely.
+	query := r.FormValue("q")
+	oldQuery := r.FormValue("query")
+	if oldQuery != "" && query != "" {
+		// Clients have to decide for one (ideally ?q=).
+		return httperr.Error(http.StatusBadRequest, errors.New("both ?q= and ?query= parameters specified (see /grep for usage)"))
+	}
 	if query == "" {
-		return httperr.Error(http.StatusBadRequest, errors.New("no query parameter specified (see /grep for usage)"))
+		query = oldQuery // fall back to query=
+	}
+	if query == "" {
+		return httperr.Error(http.StatusBadRequest, errors.New("no ?q= parameter (query string) specified (see /grep for usage)"))
 	}
 
 	literal := "0"

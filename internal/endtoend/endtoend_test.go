@@ -152,7 +152,7 @@ func TestEndToEnd(t *testing.T) {
 		})
 
 		t.Run("GET", func(t *testing.T) {
-			req, err := http.NewRequest("GET", urlPrefix+"/v1/search?query=i3Font", nil)
+			req, err := http.NewRequest("GET", urlPrefix+"/v1/search?q=i3Font", nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -201,7 +201,7 @@ func TestEndToEnd(t *testing.T) {
 		})
 
 		t.Run("PerPackage", func(t *testing.T) {
-			req, err := http.NewRequest("GET", urlPrefix+"/v1/searchperpackage?query=i3Font", nil)
+			req, err := http.NewRequest("GET", urlPrefix+"/v1/searchperpackage?q=i3Font", nil)
 			if err != nil {
 				t.Fatal(err)
 			}

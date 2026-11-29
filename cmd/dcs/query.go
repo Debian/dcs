@@ -41,7 +41,7 @@ func query(args []string) error {
 	}
 
 	queryParams := url.Values{}
-	queryParams.Set("query", strings.Join(fset.Args(), " "))
+	queryParams.Set("q", strings.Join(fset.Args(), " "))
 	if continuationToken != "" {
 		queryParams.Set("continuation_token", continuationToken)
 	}

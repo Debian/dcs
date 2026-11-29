@@ -1,7 +1,7 @@
 swagger: "2.0"
 info:
   description: "JSON API for https://codesearch.debian.net/\n\nFor shell scripts and coding agents, the plain-text endpoint https://codesearch.debian.net/grep is typically easier to use and should be preferred: grep-like output, a result limit, no key needed. Request https://codesearch.debian.net/grep without parameters for usage."
-  version: "1.4.0"
+  version: "1.5.0"
   title: "Debian Code Search"
   contact:
     email: "stapelberg@debian.org"
@@ -17,9 +17,9 @@ tags:
   description: "Code Search"
 parameters:
   queryParam:
-    name: "query"
+    name: "q"
     in: "query"
-    description: "The search query, for example `who knows...` (literal) or `who knows\\.\\.\\.` (regular expression). See https://codesearch.debian.net/faq for more details about which keywords are supported. The regular expression flavor is RE2, see https://github.com/google/re2/blob/master/doc/syntax.txt"
+    description: "The search query, for example `who knows...` (literal) or `who knows\\.\\.\\.` (regular expression). See https://codesearch.debian.net/faq for more details about which keywords are supported. The regular expression flavor is RE2, see https://github.com/google/re2/blob/main/doc/syntax.txt. For coding agents, https://codesearch.debian.net/grep is the preferred (plain-text) API."
     required: true
     type: "string"
   matchModeParam:

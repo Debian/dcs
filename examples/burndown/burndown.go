@@ -13,7 +13,7 @@ import (
 
 func burndown() error {
 	params := url.Values{
-		"query": {"fmt.Sprint(err)"},
+		"q": {"fmt.Sprint(err)"},
 		// Literal searches are faster and do not require escaping special
 		// characters, regular expression searches are more powerful.
 		"match_mode": {"literal"},
