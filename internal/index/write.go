@@ -175,10 +175,10 @@ func (w *Writer) AddFile(fn, name string) error {
 		return err
 	}
 	if st.Size() > maxFileLen {
-		return errors.New("too long, ignoring")
+		return errors.New("file larger than 1 GiB")
 	}
 	if st.Size() < 3 {
-		return errors.New("too short, ignoring")
+		return errors.New("file shorter than 3 bytes")
 	}
 
 	var (
@@ -210,13 +210,13 @@ func (w *Writer) AddFile(fn, name string) error {
 		i++
 		tv |= uint32(c)
 		if linelen++; linelen > MaxLineLen {
-			return errors.New("very long lines, ignoring")
+			return fmt.Errorf("line longer than %d bytes", MaxLineLen)
 		}
 		if c == '\n' {
 			linelen = 0
 		}
 		if !validUTF8((tv>>8)&0xFF, tv&0xFF) {
-			return errors.New("invalid UTF-8, ignoring")
+			return errors.New("invalid UTF-8")
 		}
 		if n++; n >= 3 {
 			w.set.Add(tv)
@@ -224,7 +224,7 @@ func (w *Writer) AddFile(fn, name string) error {
 		}
 	}
 	if w.set.Len() > maxTextTrigrams {
-		return errors.New("too many trigrams, probably not text, ignoring")
+		return errors.New("too many trigrams, probably not text")
 	}
 	docid := uint32(len(w.docs))
 	w.docs = append(w.docs, name)

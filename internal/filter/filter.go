@@ -3,7 +3,6 @@ package filter
 import (
 	"errors"
 	"flag"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -36,11 +35,15 @@ var (
 	ignoredSuffixes        = make(map[string]bool)
 	onlySmallFilesSuffixes = make(map[string]bool)
 
-	errIgnoredDirnames        = errors.New("file listed in -ignored_dirnames")
+	errInvalidUTF8            = errors.New("path contains invalid UTF-8")
+	errVendoredLLVM           = errors.New("vendored copy of LLVM")
+	errChromiumThirdParty     = errors.New("chromium third_party sources (2.8 GB!)")
+	errPathNL                 = errors.New("path contains a newline")
+	errIgnoredDirnames        = errors.New("directory listed in -ignored_dirnames")
 	errIgnoredFilenames       = errors.New("file listed in -ignored_filenames")
 	errIgnoredSuffixes        = errors.New("file listed in -ignored_suffixes")
-	errOnlySmallFilesSuffixes = errors.New("file listed in -only_small_files_suffixes but larger than 64 KB")
-	errTooLarge               = errors.New("file larger than 1GiB")
+	errOnlySmallFilesSuffixes = errors.New("file listed in -only_small_files_suffixes but larger than 65 KB")
+	errTooLarge               = errors.New("file larger than 1 GiB")
 	errManpageSuffix          = errors.New("file seems to be a man page as per its suffix")
 )
 
@@ -78,22 +81,22 @@ func Ignored(info os.FileInfo, dir, filename string) error {
 	// invalid UTF-8 and will break when sending them via JSON later
 	// on. Filter those out early to avoid breakage.
 	if !utf8.ValidString(path) {
-		return fmt.Errorf("path %q is not valid UTF-8", path)
+		return errInvalidUTF8
 	}
 
 	if strings.Contains(path, "third_party/llvm") {
-		return fmt.Errorf("skipping vendored copy of LLVM")
+		return errVendoredLLVM
 	}
 
 	if strings.Contains(path, "chromium") &&
 		strings.Contains(path, "third_party") {
-		return fmt.Errorf("skipping chromium third_party sources (2.8 GB!)")
+		return errChromiumThirdParty
 	}
 
 	if strings.ContainsRune(path, '\n') {
 		// e.g. s3cmd’s testsuite.tar.gz (which we unpack because it is a
 		// top-level archive) contains files with a newline in their name 😱
-		return fmt.Errorf("path %q contains a newline", path)
+		return errPathNL
 	}
 
 	if info.IsDir() {
