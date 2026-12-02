@@ -81,7 +81,7 @@ var (
 
 	dryRun = flag.Bool("dry_run", false, "Only print changes")
 
-	refeed = flag.String("refeed", "", "If non-empty, all packages will be imported again and the string determines the path to the state file that keeps track of which packages were fed")
+	refeed = flag.String("refeed", "", "If non-empty, all packages will be imported again and the string determines the path to the state file that keeps track of which packages are queued or were fed")
 
 	mergeLastActivity = flag.Duration("merge_last_activity",
 		2*time.Minute,
@@ -234,23 +234,21 @@ func feed(pkg, filename string, reader io.Reader) error {
 	return nil
 }
 
-func feedfiles(pkg string, pkgfiles []string) {
+func feedfiles(pkg string, pkgfiles []string) error {
 	for _, url := range pkgfiles {
 		resp, err := http.Get(url)
 		if err != nil {
-			log.Printf("Skipping %s: %v\n", pkg, err)
-			// Skip packages that can not be downloaded fully.
-			break
-		}
-		if resp.StatusCode != 200 {
-			log.Printf("Skipping %s: URL %q: %v\n", pkg, url, resp.Status)
-			break
+			return fmt.Errorf("skipping %s: %v", pkg, err)
 		}
 		defer resp.Body.Close()
+		if resp.StatusCode != 200 {
+			return fmt.Errorf("skipping %s: URL %q: %v", pkg, url, resp.Status)
+		}
 		if err := feed(pkg, filepath.Base(url), resp.Body); err != nil {
-			log.Printf("feed(%q, %q): %v", pkg, filepath.Base(url), err)
+			return fmt.Errorf("feed(%q, %q): %v", pkg, filepath.Base(url), err)
 		}
 	}
+	return nil
 }
 
 func importersEmpty() (bool, error) {
@@ -339,9 +337,8 @@ func checkSources() error {
 		}
 	}
 
-	// for every package, calculate who’d be responsible
-	// and see if it’s present on that shard.
-	var selected []control.Paragraph
+	// filter (typically large) data packages
+	var candidates []control.Paragraph
 	for _, pkg := range mostRecent {
 		if strings.HasSuffix(pkg.Values["Package"], "-data") {
 			continue
@@ -352,6 +349,22 @@ func checkSources() error {
 		if strings.HasPrefix(pkg.Values["Package"], "sagemath-database-") {
 			continue
 		}
+		candidates = append(candidates, pkg)
+	}
+
+	// load the refeed state, if any
+	rq, err := loadRefeed(*refeed, candidates)
+	if err != nil {
+		return err
+	}
+	if *refeed != "" {
+		log.Printf("refeed: %d of %d packages queued", rq.queued(), len(candidates))
+	}
+
+	// for every package, calculate who’d be responsible
+	// and see if it’s present on that shard.
+	var selected []control.Paragraph
+	for _, pkg := range candidates {
 		p := pkg.Values["Package"] + "_" + pkg.Values["Version"]
 		shardIdx := shardmapping.TaskIdxForPackage(p, len(packageImporters))
 		importer := packageImporters[shardIdx]
@@ -360,7 +373,7 @@ func checkSources() error {
 			continue
 		}
 		status := packages[importer.shard][p]
-		needRefeed := needRefeed(pkg.Values["Package"])
+		needRefeed := rq.needRefeed(pkg.Values["Package"])
 		// log.Printf("package %s: shard %d, status %v, need refeed? %v\n", p, shardIdx, status, needRefeed)
 		if status == Present && !needRefeed {
 			packages[importer.shard][p] = Confirmed
@@ -388,7 +401,7 @@ func checkSources() error {
 		p := pkg.Values["Package"] + "_" + pkg.Values["Version"]
 		shardIdx := shardmapping.TaskIdxForPackage(p, len(packageImporters))
 		importer := packageImporters[shardIdx]
-		needRefeed := needRefeed(pkg.Values["Package"])
+		needRefeed := rq.needRefeed(pkg.Values["Package"])
 		wg.Go(func() {
 			shardSem[shardIdx] <- struct{}{} // acquire
 			defer func() {
@@ -416,12 +429,17 @@ func checkSources() error {
 					pkgfiles = append([]string{url}, pkgfiles...)
 				}
 			}
-			feedfiles(p, pkgfiles)
-			if needRefeed {
-				markFed(pkg.Values["Package"])
+			if err := feedfiles(p, pkgfiles); err != nil {
+				log.Print(err)
+				return
 			}
-
 			successfulSanityFeed.Inc()
+
+			if needRefeed {
+				if err := rq.markFed(pkg.Values["Package"]); err != nil {
+					log.Printf("%v", err)
+				}
+			}
 		})
 	}
 	wg.Wait()
@@ -450,47 +468,6 @@ func checkSources() error {
 		}
 	}
 	return nil
-}
-
-var refeedMu sync.Mutex
-
-func needRefeed(pkg string) bool {
-	if *refeed == "" {
-		return false
-	}
-	refeedMu.Lock()
-	defer refeedMu.Unlock()
-	b, err := os.ReadFile(*refeed)
-	if err != nil {
-		if !os.IsNotExist(err) {
-			log.Fatal(err)
-		}
-	}
-	fed := strings.Split(strings.TrimSpace(string(b)), "\n")
-	for _, f := range fed {
-		if f == pkg {
-			return false // already re-fed
-		}
-	}
-	return true // needs re-feed
-}
-
-func markFed(pkg string) {
-	if *refeed == "" {
-		return
-	}
-	refeedMu.Lock()
-	defer refeedMu.Unlock()
-	b, err := os.ReadFile(*refeed)
-	if err != nil {
-		if !os.IsNotExist(err) {
-			log.Fatal(err)
-		}
-	}
-	b = append(b, []byte(pkg+"\n")...)
-	if err := os.WriteFile(*refeed, b, 0644); err != nil {
-		log.Fatal(err)
-	}
 }
 
 // Passing a nil keyring strips the PGP signature without verifying
