@@ -418,7 +418,7 @@ func checkSources() error {
 			}
 			feedfiles(p, pkgfiles)
 			if needRefeed {
-				markFed(p)
+				markFed(pkg.Values["Package"])
 			}
 
 			successfulSanityFeed.Inc()
