@@ -2,9 +2,12 @@
 package packageimporter
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"maps"
 	"net"
@@ -583,6 +586,19 @@ func (s *server) indexPackage(pkg string) error {
 	// +1 because of the / that should not be included in the index.
 	stripLen := len(filepath.Join(tmpdir, pkg)) + 1
 
+	var dcsFiles bytes.Buffer
+	logFile := func(path string, size int64, skipReason string) {
+		rel := strings.TrimPrefix(path, unpacked+"/")
+		// Entry format:
+		// 1. The file size
+		// 2. The skip reason (or empty if indexed).
+		//    (must not contain \t or NUL).
+		// 3. The relative path (e.g. libi3/font.c)
+		// 4. The line separator is NUL, not newline.
+		//    (This lets us represent files with newlines.)
+		fmt.Fprintf(&dcsFiles, "%d\t%s\t%s\x00", size, skipReason, rel)
+	}
+
 	if err := index.AddDir(
 		unpacked,
 		filepath.Join(tmpdir, pkg)+"/",
@@ -591,13 +607,39 @@ func (s *server) indexPackage(pkg string) error {
 			if s.debugSkip {
 				log.Printf("skipping %q: %v", path, err)
 			}
+			// PathErrors contain the full path, which is redundant
+			// for the .dcs-files logging; replace with just the error.
+			if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
+				err = pathErr.Err
+			}
+			skipReason := err.Error()
 			// TODO: isn’t everything in |unpacked| deleted later on anyway?
 			if info.IsDir() {
+				var size int64
+				// do not fail the import on unreadable files
+				_ = filepath.WalkDir(path, func(_ string, d fs.DirEntry, err error) error {
+					if err != nil {
+						return nil
+					}
+					if !d.Type().IsRegular() {
+						return nil
+					}
+					info, err := d.Info()
+					if err != nil {
+						return nil
+					}
+					size += info.Size()
+					return nil
+				})
+				logFile(path+"/", size, skipReason)
 				return os.RemoveAll(path)
 			}
+			logFile(path, info.Size(), skipReason)
 			return os.Remove(path)
 		},
 		func(path string, info os.FileInfo) error {
+			logFile(path, info.Size(), "") // successfully indexed
+
 			// Move this file out of $TMPDIR (might be /tmp on a different device,
 			// or maybe /srv/dcs/tmp on the same device) to our unpacked directory.
 			outputPath := filepath.Join(s.shardPath, "src", path[stripLen:])
@@ -627,6 +669,11 @@ func (s *server) indexPackage(pkg string) error {
 		return err
 	}
 	if err := index.Flush(); err != nil {
+		return err
+	}
+
+	dcsFilesPath := filepath.Join(tmpIndexPath, ".dcs-files")
+	if err := os.WriteFile(dcsFilesPath, dcsFiles.Bytes(), 0644); err != nil {
 		return err
 	}
 

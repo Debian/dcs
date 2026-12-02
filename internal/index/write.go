@@ -119,7 +119,14 @@ func (w *Writer) AddDir(dir string, trimPrefix string, ignored IgnoreFunc, ef Er
 		}
 
 		if !info.Mode().IsRegular() {
-			return nil
+			if info.IsDir() {
+				return nil
+			}
+			if info.Mode()&os.ModeSymlink != 0 {
+				return ef(path, info, errors.New("symbolic link"))
+			}
+			// non-regular files, e.g. named pipes
+			return ef(path, info, errors.New("non-regular file"))
 		}
 
 		if err := w.AddFile(path, strings.TrimPrefix(path, trimPrefix)); err != nil {
