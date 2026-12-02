@@ -2,7 +2,9 @@ package sourcebackend
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"math/rand/v2"
 	"os"
@@ -14,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 	"unicode/utf8"
 
@@ -180,7 +183,17 @@ func (s *Server) LoadIndex(indexDir string) error {
 
 // Serves a single file for displaying it in /show
 func (s *Server) ReadFile(_ context.Context, path string) ([]byte, error) {
-	return s.UnpackedPath.ReadFile(path)
+	b, err := s.UnpackedPath.ReadFile(path)
+	if err != nil {
+		// Turn EISDIR from a 500 error into a 404 Not Found.
+		// os.Root returns ENOTDIR for files like libi3/font.c/doesnotexist,
+		if errors.Is(err, syscall.EISDIR) ||
+			errors.Is(err, syscall.ENOTDIR) {
+			return nil, fmt.Errorf("%s: %w", path, fs.ErrNotExist)
+		}
+		return nil, err
+	}
+	return b, nil
 }
 
 func (s *Server) ReplaceIndex(newShard string) error {
