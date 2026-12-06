@@ -128,9 +128,18 @@ message ReplaceIndexRequest {
 message ReplaceIndexReply {
 }
 
+message FileListRequest {
+  string package = 1;  // e.g. i3-wm_4.5.1-2
+}
+
+message FileListReply {
+  // TODO: stream this in chunks to avoid large memory allocations?
+  bytes contents = 1;
+}
+
 // SourceBackend searches/displays source files.
 service SourceBackend {
-  // File reads the file and returns its contents.
+  // File reads the specified file in src/ and returns its contents.
   rpc File(FileRequest) returns (FileReply) {}
 
   // Search performs the given query and streams matches/progress updates.
@@ -140,4 +149,8 @@ service SourceBackend {
   // system level, the specified file is mv'ed to the file specified by
   // -index_path.
   rpc ReplaceIndex(ReplaceIndexRequest) returns (ReplaceIndexReply) {}
+
+  // FileList reads the .dcs-files metadata file,
+  // containing the file list of the specified package.
+  rpc FileList(FileListRequest) returns (FileListReply) {}
 }

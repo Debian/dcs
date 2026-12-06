@@ -297,8 +297,14 @@ func Start(hashKey, blockKey, dataDir string, importPackages []string) (*Instanc
 		return nil, err
 	}
 
+	pkgIndexes, err := os.OpenRoot(filepath.Join(filepath.Dir(indexPath), "idx"))
+	if err != nil {
+		return nil, err
+	}
+
 	srv := &sourcebackend.Server{
 		UnpackedPath:       unpacked,
+		PackageIndexes:     pkgIndexes,
 		IndexPath:          indexPath,
 		UsePositionalIndex: true,
 		RankingMap:         rankingMap,

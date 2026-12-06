@@ -26,6 +26,7 @@ var Templates *template.Template
 type Backend interface {
 	Search(context.Context, *sourcebackendpb.SearchRequest, sourcebackend.SearchSink) error
 	ReadFile(ctx context.Context, path string) ([]byte, error)
+	FileList(ctx context.Context, pkg string) ([]byte, error)
 }
 
 func Init(tlsCertPath, tlsKeyPath, sourceBackends string, templates fs.FS) []Backend {

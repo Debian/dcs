@@ -45,10 +45,13 @@ func (o *Opts) openSourceIndexes() ([]common.Backend, error) {
 		}
 
 		src := filepath.Join(dir, "src")
-		// Ensure the src directory exists:
-		// On new deployments, it might be missing.
-		if err := os.MkdirAll(src, 0755); err != nil {
-			return nil, err
+		idx := filepath.Join(dir, "idx")
+		// Ensure the src and idx directories exists:
+		// On new deployments, they might be missing.
+		for _, dir := range []string{src, idx} {
+			if err := os.MkdirAll(dir, 0755); err != nil {
+				return nil, err
+			}
 		}
 
 		unpacked, err := os.OpenRoot(src)
@@ -56,8 +59,14 @@ func (o *Opts) openSourceIndexes() ([]common.Backend, error) {
 			return nil, err
 		}
 
+		pkgIndexes, err := os.OpenRoot(idx)
+		if err != nil {
+			return nil, err
+		}
+
 		srv := &sourcebackend.Server{
 			UnpackedPath:       unpacked,
+			PackageIndexes:     pkgIndexes,
 			IndexPath:          indexPath,
 			UsePositionalIndex: o.UsePositionalIndex,
 			RankingMap:         rankingMap,

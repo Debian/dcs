@@ -24,6 +24,7 @@ const (
 	SourceBackend_File_FullMethodName         = "/sourcebackendpb.SourceBackend/File"
 	SourceBackend_Search_FullMethodName       = "/sourcebackendpb.SourceBackend/Search"
 	SourceBackend_ReplaceIndex_FullMethodName = "/sourcebackendpb.SourceBackend/ReplaceIndex"
+	SourceBackend_FileList_FullMethodName     = "/sourcebackendpb.SourceBackend/FileList"
 )
 
 // SourceBackendClient is the client API for SourceBackend service.
@@ -32,7 +33,7 @@ const (
 //
 // SourceBackend searches/displays source files.
 type SourceBackendClient interface {
-	// File reads the file and returns its contents.
+	// File reads the specified file in src/ and returns its contents.
 	File(ctx context.Context, in *FileRequest, opts ...grpc.CallOption) (*FileReply, error)
 	// Search performs the given query and streams matches/progress updates.
 	Search(ctx context.Context, in *SearchRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[SearchReply], error)
@@ -40,6 +41,9 @@ type SourceBackendClient interface {
 	// system level, the specified file is mv'ed to the file specified by
 	// -index_path.
 	ReplaceIndex(ctx context.Context, in *ReplaceIndexRequest, opts ...grpc.CallOption) (*ReplaceIndexReply, error)
+	// FileList reads the .dcs-files metadata file,
+	// containing the file list of the specified package.
+	FileList(ctx context.Context, in *FileListRequest, opts ...grpc.CallOption) (*FileListReply, error)
 }
 
 type sourceBackendClient struct {
@@ -89,13 +93,23 @@ func (c *sourceBackendClient) ReplaceIndex(ctx context.Context, in *ReplaceIndex
 	return out, nil
 }
 
+func (c *sourceBackendClient) FileList(ctx context.Context, in *FileListRequest, opts ...grpc.CallOption) (*FileListReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(FileListReply)
+	err := c.cc.Invoke(ctx, SourceBackend_FileList_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // SourceBackendServer is the server API for SourceBackend service.
 // All implementations must embed UnimplementedSourceBackendServer
 // for forward compatibility.
 //
 // SourceBackend searches/displays source files.
 type SourceBackendServer interface {
-	// File reads the file and returns its contents.
+	// File reads the specified file in src/ and returns its contents.
 	File(context.Context, *FileRequest) (*FileReply, error)
 	// Search performs the given query and streams matches/progress updates.
 	Search(*SearchRequest, grpc.ServerStreamingServer[SearchReply]) error
@@ -103,6 +117,9 @@ type SourceBackendServer interface {
 	// system level, the specified file is mv'ed to the file specified by
 	// -index_path.
 	ReplaceIndex(context.Context, *ReplaceIndexRequest) (*ReplaceIndexReply, error)
+	// FileList reads the .dcs-files metadata file,
+	// containing the file list of the specified package.
+	FileList(context.Context, *FileListRequest) (*FileListReply, error)
 	mustEmbedUnimplementedSourceBackendServer()
 }
 
@@ -121,6 +138,9 @@ func (UnimplementedSourceBackendServer) Search(*SearchRequest, grpc.ServerStream
 }
 func (UnimplementedSourceBackendServer) ReplaceIndex(context.Context, *ReplaceIndexRequest) (*ReplaceIndexReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method ReplaceIndex not implemented")
+}
+func (UnimplementedSourceBackendServer) FileList(context.Context, *FileListRequest) (*FileListReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method FileList not implemented")
 }
 func (UnimplementedSourceBackendServer) mustEmbedUnimplementedSourceBackendServer() {}
 func (UnimplementedSourceBackendServer) testEmbeddedByValue()                       {}
@@ -190,6 +210,24 @@ func _SourceBackend_ReplaceIndex_Handler(srv interface{}, ctx context.Context, d
 	return interceptor(ctx, in, info, handler)
 }
 
+func _SourceBackend_FileList_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(FileListRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SourceBackendServer).FileList(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SourceBackend_FileList_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SourceBackendServer).FileList(ctx, req.(*FileListRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // SourceBackend_ServiceDesc is the grpc.ServiceDesc for SourceBackend service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -204,6 +242,10 @@ var SourceBackend_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ReplaceIndex",
 			Handler:    _SourceBackend_ReplaceIndex_Handler,
+		},
+		{
+			MethodName: "FileList",
+			Handler:    _SourceBackend_FileList_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

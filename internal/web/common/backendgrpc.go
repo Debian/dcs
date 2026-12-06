@@ -65,3 +65,20 @@ func (g *grpcBackend) ReadFile(ctx context.Context, path string) ([]byte, error)
 	}
 	return resp.Contents, nil
 }
+
+func (g *grpcBackend) FileList(ctx context.Context, pkg string) ([]byte, error) {
+	req := &sourcebackendpb.FileListRequest{Package: pkg}
+	opts := []grpc.CallOption{
+		// .dcs-files can get large (e.g. thunderbird’s is 44 MB).
+		// TODO: stream this in chunks to avoid large memory allocations?
+		grpc.MaxCallRecvMsgSize(512 * 1024 * 1024),
+	}
+	resp, err := g.client.FileList(ctx, req, opts...)
+	if err != nil {
+		if status.Code(err) == codes.NotFound {
+			return nil, fs.ErrNotExist
+		}
+		return nil, err
+	}
+	return resp.Contents, nil
+}

@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"net"
+	"path/filepath"
 
 	"log"
 	"net/http"
@@ -90,8 +91,14 @@ func main() {
 		log.Fatal(err)
 	}
 
+	pkgIndexes, err := os.OpenRoot(filepath.Join(filepath.Dir(*indexPath), "idx"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
 	srv := &sourcebackend.Server{
 		UnpackedPath:       unpacked,
+		PackageIndexes:     pkgIndexes,
 		IndexPath:          *indexPath,
 		UsePositionalIndex: *usePositionalIndex,
 		RankingMap:         rankingMap,

@@ -21,7 +21,7 @@ type GRPCServer struct {
 
 // Serves a single file for displaying it in /show
 func (s *GRPCServer) File(ctx context.Context, in *sourcebackendpb.FileRequest) (*sourcebackendpb.FileReply, error) {
-	log.Printf("requested filename *%s*\n", in.Path)
+	log.Printf("requested filename %q\n", in.Path)
 	contents, err := s.Server.ReadFile(ctx, in.Path)
 	if err != nil {
 		// Map a non-existant file to gRPC status NOT_FOUND.
@@ -31,6 +31,21 @@ func (s *GRPCServer) File(ctx context.Context, in *sourcebackendpb.FileRequest) 
 		return nil, err
 	}
 	return &sourcebackendpb.FileReply{
+		Contents: contents,
+	}, nil
+}
+
+func (s *GRPCServer) FileList(ctx context.Context, in *sourcebackendpb.FileListRequest) (*sourcebackendpb.FileListReply, error) {
+	log.Printf("requested file list for package %q\n", in.Package)
+	contents, err := s.Server.FileList(ctx, in.Package)
+	if err != nil {
+		// Map a non-existant file to gRPC status NOT_FOUND.
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, status.Error(codes.NotFound, err.Error())
+		}
+		return nil, err
+	}
+	return &sourcebackendpb.FileListReply{
 		Contents: contents,
 	}, nil
 }

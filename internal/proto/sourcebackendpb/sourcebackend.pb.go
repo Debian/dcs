@@ -770,6 +770,95 @@ func (*ReplaceIndexReply) Descriptor() ([]byte, []int) {
 	return file_sourcebackend_proto_rawDescGZIP(), []int{8}
 }
 
+type FileListRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Package       string                 `protobuf:"bytes,1,opt,name=package,proto3" json:"package,omitempty"` // e.g. i3-wm_4.5.1-2
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileListRequest) Reset() {
+	*x = FileListRequest{}
+	mi := &file_sourcebackend_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileListRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileListRequest) ProtoMessage() {}
+
+func (x *FileListRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_sourcebackend_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileListRequest.ProtoReflect.Descriptor instead.
+func (*FileListRequest) Descriptor() ([]byte, []int) {
+	return file_sourcebackend_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *FileListRequest) GetPackage() string {
+	if x != nil {
+		return x.Package
+	}
+	return ""
+}
+
+type FileListReply struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// TODO: stream this in chunks to avoid large memory allocations?
+	Contents      []byte `protobuf:"bytes,1,opt,name=contents,proto3" json:"contents,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileListReply) Reset() {
+	*x = FileListReply{}
+	mi := &file_sourcebackend_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileListReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileListReply) ProtoMessage() {}
+
+func (x *FileListReply) ProtoReflect() protoreflect.Message {
+	mi := &file_sourcebackend_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileListReply.ProtoReflect.Descriptor instead.
+func (*FileListReply) Descriptor() ([]byte, []int) {
+	return file_sourcebackend_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *FileListReply) GetContents() []byte {
+	if x != nil {
+		return x.Contents
+	}
+	return nil
+}
+
 var File_sourcebackend_proto protoreflect.FileDescriptor
 
 const file_sourcebackend_proto_rawDesc = "" +
@@ -843,11 +932,16 @@ const file_sourcebackend_proto_rawDesc = "" +
 	"\x05STATS\x10\x02\"@\n" +
 	"\x13ReplaceIndexRequest\x12)\n" +
 	"\x10replacement_path\x18\x01 \x01(\tR\x0freplacementPath\"\x13\n" +
-	"\x11ReplaceIndexReply2\xfb\x01\n" +
+	"\x11ReplaceIndexReply\"+\n" +
+	"\x0fFileListRequest\x12\x18\n" +
+	"\apackage\x18\x01 \x01(\tR\apackage\"+\n" +
+	"\rFileListReply\x12\x1a\n" +
+	"\bcontents\x18\x01 \x01(\fR\bcontents2\xcb\x02\n" +
 	"\rSourceBackend\x12B\n" +
 	"\x04File\x12\x1c.sourcebackendpb.FileRequest\x1a\x1a.sourcebackendpb.FileReply\"\x00\x12J\n" +
 	"\x06Search\x12\x1e.sourcebackendpb.SearchRequest\x1a\x1c.sourcebackendpb.SearchReply\"\x000\x01\x12Z\n" +
-	"\fReplaceIndex\x12$.sourcebackendpb.ReplaceIndexRequest\x1a\".sourcebackendpb.ReplaceIndexReply\"\x00B6Z4github.com/Debian/dcs/internal/proto/sourcebackendpbb\x06proto3"
+	"\fReplaceIndex\x12$.sourcebackendpb.ReplaceIndexRequest\x1a\".sourcebackendpb.ReplaceIndexReply\"\x00\x12N\n" +
+	"\bFileList\x12 .sourcebackendpb.FileListRequest\x1a\x1e.sourcebackendpb.FileListReply\"\x00B6Z4github.com/Debian/dcs/internal/proto/sourcebackendpbb\x06proto3"
 
 var (
 	file_sourcebackend_proto_rawDescOnce sync.Once
@@ -862,7 +956,7 @@ func file_sourcebackend_proto_rawDescGZIP() []byte {
 }
 
 var file_sourcebackend_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_sourcebackend_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_sourcebackend_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_sourcebackend_proto_goTypes = []any{
 	(SearchReply_Type)(0),       // 0: sourcebackendpb.SearchReply.Type
 	(*FileRequest)(nil),         // 1: sourcebackendpb.FileRequest
@@ -874,23 +968,27 @@ var file_sourcebackend_proto_goTypes = []any{
 	(*SearchReply)(nil),         // 7: sourcebackendpb.SearchReply
 	(*ReplaceIndexRequest)(nil), // 8: sourcebackendpb.ReplaceIndexRequest
 	(*ReplaceIndexReply)(nil),   // 9: sourcebackendpb.ReplaceIndexReply
+	(*FileListRequest)(nil),     // 10: sourcebackendpb.FileListRequest
+	(*FileListReply)(nil),       // 11: sourcebackendpb.FileListReply
 }
 var file_sourcebackend_proto_depIdxs = []int32{
-	0, // 0: sourcebackendpb.SearchReply.type:type_name -> sourcebackendpb.SearchReply.Type
-	4, // 1: sourcebackendpb.SearchReply.match:type_name -> sourcebackendpb.Match
-	5, // 2: sourcebackendpb.SearchReply.progress_update:type_name -> sourcebackendpb.ProgressUpdate
-	6, // 3: sourcebackendpb.SearchReply.stats:type_name -> sourcebackendpb.SearchStats
-	1, // 4: sourcebackendpb.SourceBackend.File:input_type -> sourcebackendpb.FileRequest
-	3, // 5: sourcebackendpb.SourceBackend.Search:input_type -> sourcebackendpb.SearchRequest
-	8, // 6: sourcebackendpb.SourceBackend.ReplaceIndex:input_type -> sourcebackendpb.ReplaceIndexRequest
-	2, // 7: sourcebackendpb.SourceBackend.File:output_type -> sourcebackendpb.FileReply
-	7, // 8: sourcebackendpb.SourceBackend.Search:output_type -> sourcebackendpb.SearchReply
-	9, // 9: sourcebackendpb.SourceBackend.ReplaceIndex:output_type -> sourcebackendpb.ReplaceIndexReply
-	7, // [7:10] is the sub-list for method output_type
-	4, // [4:7] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	0,  // 0: sourcebackendpb.SearchReply.type:type_name -> sourcebackendpb.SearchReply.Type
+	4,  // 1: sourcebackendpb.SearchReply.match:type_name -> sourcebackendpb.Match
+	5,  // 2: sourcebackendpb.SearchReply.progress_update:type_name -> sourcebackendpb.ProgressUpdate
+	6,  // 3: sourcebackendpb.SearchReply.stats:type_name -> sourcebackendpb.SearchStats
+	1,  // 4: sourcebackendpb.SourceBackend.File:input_type -> sourcebackendpb.FileRequest
+	3,  // 5: sourcebackendpb.SourceBackend.Search:input_type -> sourcebackendpb.SearchRequest
+	8,  // 6: sourcebackendpb.SourceBackend.ReplaceIndex:input_type -> sourcebackendpb.ReplaceIndexRequest
+	10, // 7: sourcebackendpb.SourceBackend.FileList:input_type -> sourcebackendpb.FileListRequest
+	2,  // 8: sourcebackendpb.SourceBackend.File:output_type -> sourcebackendpb.FileReply
+	7,  // 9: sourcebackendpb.SourceBackend.Search:output_type -> sourcebackendpb.SearchReply
+	9,  // 10: sourcebackendpb.SourceBackend.ReplaceIndex:output_type -> sourcebackendpb.ReplaceIndexReply
+	11, // 11: sourcebackendpb.SourceBackend.FileList:output_type -> sourcebackendpb.FileListReply
+	8,  // [8:12] is the sub-list for method output_type
+	4,  // [4:8] is the sub-list for method input_type
+	4,  // [4:4] is the sub-list for extension type_name
+	4,  // [4:4] is the sub-list for extension extendee
+	0,  // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_sourcebackend_proto_init() }
@@ -904,7 +1002,7 @@ func file_sourcebackend_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_sourcebackend_proto_rawDesc), len(file_sourcebackend_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   9,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

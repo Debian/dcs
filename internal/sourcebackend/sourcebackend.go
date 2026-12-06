@@ -116,13 +116,21 @@ type SourceReply struct {
 	AllMatches []regexp.Match
 }
 
+// Server serves one index shard directory (e.g. /srv/dcs/shard0):
+//
+//	src/i3-wm_4.5.1-2/libi3/font.c    UnpackedPath (indexed files)
+//	idx/i3-wm_4.5.1-2/                PackageIndexes
+//	idx/i3-wm_4.5.1-2/.dcs-files      FileList
+//	full.1764707200/                  merged package indexes
+//	full -> full.1764707200           IndexPath
 type Server struct {
 	mu                 sync.Mutex
 	index              *index.Index
 	base               *index.Index
 	hidden             map[string]bool
-	UnpackedPath       *os.Root
-	IndexPath          string
+	UnpackedPath       *os.Root // <shard>/src
+	PackageIndexes     *os.Root // <shard>/idx
+	IndexPath          string   // <shard>/full
 	UsePositionalIndex bool
 	RankingMap         ranking.StoredRankingMap
 }
@@ -196,8 +204,19 @@ func (s *Server) ReadFile(_ context.Context, path string) ([]byte, error) {
 	return b, nil
 }
 
+// FileList reads the .dcs-files metadata file,
+// containing the file list of the specified package.
+func (s *Server) FileList(_ context.Context, pkg string) ([]byte, error) {
+	b, err := s.PackageIndexes.ReadFile(filepath.Join(pkg, ".dcs-files"))
+	if err != nil {
+		return nil, err
+	}
+	return b, nil
+}
+
 func (s *Server) ReplaceIndex(newShard string) error {
-	file, err := os.Open(filepath.Dir(s.IndexPath))
+	indexParent := filepath.Dir(s.IndexPath)
+	file, err := os.Open(indexParent)
 	if err != nil {
 		return err
 	}
@@ -209,7 +228,7 @@ func (s *Server) ReplaceIndex(newShard string) error {
 
 	for _, name := range names {
 		if name == newShard {
-			newShard = filepath.Join(filepath.Dir(s.IndexPath), name)
+			newShard = filepath.Join(indexParent, name)
 			// We verified the given argument refers to an index shard within
 			// this directory, so let’s load this shard.
 			log.Printf("Trying to load %q\n", newShard)
