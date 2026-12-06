@@ -25,7 +25,11 @@ const showUsage = `usage: /show/package_version/path/to/file?line=139
   line=k-l   print lines k to l of the file, with context=n lines
   context=n  print n (default: 10) context lines around the matching line(s)
 
+A path ending in / shows a directory index listing,
+including files which are not indexed and their skip reason.
+
 examples:
+  /show/i3-wm_4.5.1-1/libi3/
   /show/i3-wm_4.5.1-1/libi3/font.c
   /show/i3-wm_4.5.1-1/libi3/font.c?line=139
   /show/i3-wm_4.5.1-1/libi3/font.c?line=130-140
@@ -100,7 +104,18 @@ func ShowPlain(backends []common.Backend) http.Handler {
 			return httperr.Error(http.StatusBadRequest, fmt.Errorf("%v. %s", err, showUsage))
 		}
 		log.Printf("Showing file %s", filename)
-		resp, err := readFile(backends, filename)
+		pkg, _, ok := strings.Cut(filename, "/")
+		if !ok {
+			// The first component after /show/ must always be a package,
+			// so try with a trailing slash in case the URL does not end in /.
+			http.Redirect(w, r, r.URL.EscapedPath()+"/", http.StatusMovedPermanently)
+			return nil
+		}
+		shard := backends[shardmapping.TaskIdxForPackage(pkg, len(backends))]
+		resp, err := shard.ReadFile(context.Background(), filename)
+		if errors.Is(err, fs.ErrNotExist) {
+			return listFiles(r, w, shard, filename)
+		}
 		if err != nil {
 			return err
 		}
@@ -144,6 +159,76 @@ func ShowPlain(backends []common.Backend) http.Handler {
 		_, err = io.Copy(w, &buf)
 		return err
 	})
+}
+
+type dcsFileEntry struct {
+	path       string
+	size       int64
+	skipReason string
+}
+
+func within(dir, p string) bool {
+	return p == "" || // every path is within the package root ("")
+		dir == p ||
+		strings.HasPrefix(dir, p+"/") // a path below p
+}
+
+func listFiles(r *http.Request, w http.ResponseWriter, shard common.Backend, filename string) error {
+	filename = strings.TrimSuffix(filename, "/")
+	pkg, dir, _ := strings.Cut(filename, "/")
+	files, err := shard.FileList(r.Context(), pkg)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	var entries []dcsFileEntry
+	// .dcs-files separates lines with NUL (\x00),
+	// because paths might contain \n.
+	for line := range strings.SplitSeq(string(files), "\x00") {
+		if line == "" {
+			continue
+		}
+		// Lines are \t separated: <size>\t<skip-reason>\t<path>\x00
+		size, rest, _ := strings.Cut(line, "\t")
+		skipReason, p, _ := strings.Cut(rest, "\t")
+		// in .dcs-files, paths ending in / are skipped directories
+		p, isDir := strings.CutSuffix(p, "/")
+		if skipReason != "" && within(dir, p) {
+			// The requested path is p (or within p), which was not indexed.
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			fmt.Fprintf(w, "%s is not indexed: %s\n", filename, skipReason)
+			return nil
+		}
+		if p == dir || !within(p, dir) {
+			continue // not in the requested directory
+		}
+		rel := strings.TrimPrefix(strings.TrimPrefix(p, dir), "/")
+		if isDir {
+			rel += "/"
+		}
+		s, _ := strconv.ParseInt(size, 10, 64)
+		entries = append(entries, dcsFileEntry{
+			path:       rel,
+			size:       s,
+			skipReason: skipReason,
+		})
+	}
+	if len(entries) == 0 {
+		return httperr.Error(http.StatusNotFound, fmt.Errorf("file not found: %s", filename))
+	}
+
+	// Show a plain text listing.
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	fmt.Fprintf(w, "# %s/\n", filename)
+	for _, f := range entries {
+		if f.skipReason != "" {
+			fmt.Fprintf(w, "%s\t%d\tnot indexed: %s\n", f.path, f.size, f.skipReason)
+		} else {
+			fmt.Fprintf(w, "%s\t%d\n", f.path, f.size)
+		}
+	}
+	return nil
 }
 
 func readFile(backends []common.Backend, filename string) ([]byte, error) {

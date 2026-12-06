@@ -36,6 +36,8 @@ examples:
   To read a file, use /show/ with a path from the results,
   e.g. /show/i3-wm_4.25.1-1/libi3/font.c,
   or to display just the matching line(s) with context, add ?line=130
+  To list a directory, including files which are not indexed (and why),
+  end the /show path with /, e.g. /show/i3-wm_4.25.1-1/libi3/
 
 notes:
   Literal search is case-sensitive.
