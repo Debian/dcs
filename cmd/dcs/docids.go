@@ -28,8 +28,8 @@ func docids(args []string) error {
 	fset.Usage = usage(fset, docidsHelp)
 	var idx string
 	fset.StringVar(&idx, "idx", "", "path to the index file to work with")
-	var doc int
-	fset.IntVar(&doc, "doc", -1, "docid of the document to display. All docids are displayed if set to -1 (the default)")
+	var doc int64
+	fset.Int64Var(&doc, "doc", -1, "docid of the document to display. All docids are displayed if set to -1 (the default)")
 	if err := fset.Parse(args); err != nil {
 		return err
 	}

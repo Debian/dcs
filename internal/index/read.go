@@ -49,7 +49,7 @@ func (dr *DocidReader) All() io.Reader {
 }
 
 func (dr *DocidReader) Lookup(docid uint32) (string, error) {
-	offset := int64(dr.indexOffset + (docid * 4))
+	offset := int64(dr.indexOffset) + int64(docid)*4
 	if offset >= int64(len(dr.f.Data)-4) {
 		return "", fmt.Errorf("docid %d outside of docid map [0, %d)", docid, (int64(len(dr.f.Data)-4)-int64(dr.indexOffset))/4)
 	}
