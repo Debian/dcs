@@ -22,6 +22,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Debian/dcs/internal/filter"
@@ -111,6 +112,7 @@ type server struct {
 
 	unpacksem chan struct{} // semaphore for unpackAndIndex
 	mergesem  chan struct{} // semaphore for merge
+	importMu  sync.Map      // per-package mutex (to serialize imports)
 }
 
 // Accepts arbitrary files for a given package and starts unpacking once a .dsc
@@ -135,6 +137,10 @@ func (s *server) Import(stream packageimporterpb.PackageImporter_ImportServer) e
 	pkg := req.GetSourcePackage()
 	filename := req.GetFilename()
 	path := pkg + "/" + filename
+
+	mu, _ := s.importMu.LoadOrStore(pkg, new(sync.Mutex))
+	mu.(*sync.Mutex).Lock()
+	defer mu.(*sync.Mutex).Unlock()
 
 	if err := os.Mkdir(filepath.Join(tmpdir, pkg), 0755); err != nil && !os.IsExist(err) {
 		return err
