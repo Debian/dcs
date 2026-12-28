@@ -678,20 +678,28 @@ func (s *server) indexPackage(pkg string) error {
 	}
 
 	finalIndexPath := filepath.Join(s.shardPath, "idx", pkg)
-	// Move the old index out of the way, if present
-	oldIndexPath := filepath.Join(s.shardPath, "idx", "O."+pkg)
-	if err := os.Rename(finalIndexPath, oldIndexPath); err != nil {
-		if os.IsNotExist(err) {
+	if err := exchangeAtomically(tmpIndexPath, finalIndexPath); err != nil {
+		// Fallback (racy): Move the old index out of the way, if present
+		oldIndexPath := filepath.Join(s.shardPath, "idx", "O."+pkg)
+		if err := os.Rename(finalIndexPath, oldIndexPath); err != nil {
+			if os.IsNotExist(err) {
+				// There is no old index, the error is expected.
+			} else {
+				return err
+			}
 		} else {
+			defer os.RemoveAll(oldIndexPath)
+		}
+		if err := os.Rename(tmpIndexPath, finalIndexPath); err != nil {
 			return err
 		}
 	} else {
-		defer os.RemoveAll(oldIndexPath)
+		// tmpIndexPath now contains the old index (if any).
+		if err := os.RemoveAll(tmpIndexPath); err != nil {
+			return err
+		}
 	}
 
-	if err := os.Rename(tmpIndexPath, finalIndexPath); err != nil {
-		return err
-	}
 	successfulPackageIndexes.Inc()
 	return nil
 }
