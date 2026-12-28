@@ -44,11 +44,6 @@ import (
 	_ "github.com/Debian/dcs/internal/varz"
 )
 
-type mergeState struct {
-	firstRequest time.Time
-	lastActivity time.Time
-}
-
 type packageImporter struct {
 	shard string
 	packageimporterpb.PackageImporterClient
@@ -83,17 +78,9 @@ var (
 
 	refeed = flag.String("refeed", "", "If non-empty, all packages will be imported again and the string determines the path to the state file that keeps track of which packages are queued or were fed")
 
-	mergeLastActivity = flag.Duration("merge_last_activity",
-		2*time.Minute,
-		"Period of inactivity after which to trigger a /merge request")
-
-	mergeContinuousActivity = flag.Duration("merge_continuous_activity",
-		10*time.Minute,
-		"Upper threshold after which to trigger a /merge request, even if not idle (i.e. during continuous activity)")
-
 	initialMergeParallelism = flag.Int("initial_merge_parallelism",
 		-1,
-		"maximum number of concurrent /merge requests after the initial feed")
+		"maximum number of concurrent /merge requests after feeding")
 
 	feedParallelPerShard = flag.Int("feed_parallel_per_shard",
 		// A parallelism of 4 feeds per shard keeps 16 CPU cores busy
@@ -103,15 +90,6 @@ var (
 		"packages to feed (unpack+index) concurrently on each index shard")
 
 	packageImporters []*packageImporter
-
-	mergeStates   = make(map[int]mergeState)
-	mergeStatesMu sync.Mutex
-
-	successfulGarbageCollect = prometheus.NewCounter(
-		prometheus.CounterOpts{
-			Name: "garbage_collect_successful",
-			Help: "Successful garbage collects.",
-		})
 
 	successfulSanityFeed = prometheus.NewCounter(
 		prometheus.CounterOpts{
@@ -127,73 +105,36 @@ var (
 )
 
 func init() {
-	prometheus.MustRegister(successfulGarbageCollect)
 	prometheus.MustRegister(successfulSanityFeed)
 	prometheus.MustRegister(lastSanityCheckStarted)
 }
 
-func merge(shardIdx int) error {
+func merge(shardIdx int, pkgs []string) error {
 	importer := packageImporters[shardIdx]
 	log.Printf("Calling /merge on shard %d (%s) now", shardIdx, importer.shard)
 	if *dryRun {
 		return nil
 	}
-	if _, err := importer.Merge(context.Background(), &packageimporterpb.MergeRequest{}); err != nil {
+	if _, err := importer.Merge(context.Background(), &packageimporterpb.MergeRequest{
+		SourcePackage: pkgs,
+	}); err != nil {
 		return fmt.Errorf("package-importer[%s].Merge: %v", importer.shard, err)
 	}
 	return nil
 }
 
-// Calls /merge on the specified shard in a period of inactivity (2 minutes
-// after being called), or every 10 minutes in case there is continuous
-// activity.
-func mergeIfInactive() {
-	for {
-		time.Sleep(1 * time.Second)
-		mergeStatesMu.Lock()
-		for shardIdx, state := range mergeStates {
-			if time.Since(state.lastActivity) >= *mergeLastActivity ||
-				time.Since(state.firstRequest) >= *mergeContinuousActivity {
-				if err := merge(shardIdx); err != nil {
-					log.Printf("/merge failed (retry in 1s): %v", err)
-					continue
-				}
-				delete(mergeStates, shardIdx)
-			}
-		}
-		mergeStatesMu.Unlock()
-	}
-}
-
-// mergeAllNow is called after an initial feed.
-func mergeAllNow() {
+func mergeShards(shardPkgs [][]string, shouldMerge func(shardIdx int) bool) error {
 	var eg errgroup.Group
 	eg.SetLimit(*initialMergeParallelism)
 	for shardIdx := range packageImporters {
+		if !shouldMerge(shardIdx) {
+			continue
+		}
 		eg.Go(func() error {
-			if err := merge(shardIdx); err != nil {
-				log.Printf("/merge failed (retry in 1s): %v", err)
-			}
-			return nil
+			return merge(shardIdx, shardPkgs[shardIdx])
 		})
 	}
-	eg.Wait()
-}
-
-func requestMerge(idx int) {
-	mergeStatesMu.Lock()
-	defer mergeStatesMu.Unlock()
-	if currentState, ok := mergeStates[idx]; !ok {
-		mergeStates[idx] = mergeState{
-			firstRequest: time.Now(),
-			lastActivity: time.Now(),
-		}
-	} else {
-		mergeStates[idx] = mergeState{
-			firstRequest: currentState.firstRequest,
-			lastActivity: time.Now(),
-		}
-	}
+	return eg.Wait()
 }
 
 // feed uploads the file to the corresponding dcs-package-importer.
@@ -226,11 +167,6 @@ func feed(pkg, filename string, reader io.Reader) error {
 		return err
 	}
 	log.Printf("Import RPC done for pkg=%s filename=%s", pkg, filename)
-
-	if strings.HasSuffix(filename, ".dsc") {
-		requestMerge(shardIdx)
-	}
-
 	return nil
 }
 
@@ -266,7 +202,7 @@ func importersEmpty() (bool, error) {
 	return true, nil
 }
 
-func checkSources() error {
+func checkSources(mergeAll bool) error {
 	log.Printf("checking sources\n")
 	lastSanityCheckStarted.Set(float64(time.Now().Unix()))
 
@@ -364,9 +300,11 @@ func checkSources() error {
 	// for every package, calculate who’d be responsible
 	// and see if it’s present on that shard.
 	var selected []control.Paragraph
+	shardPkgs := make([][]string, len(packageImporters))
 	for _, pkg := range candidates {
 		p := pkg.Values["Package"] + "_" + pkg.Values["Version"]
 		shardIdx := shardmapping.TaskIdxForPackage(p, len(packageImporters))
+		shardPkgs[shardIdx] = append(shardPkgs[shardIdx], p)
 		importer := packageImporters[shardIdx]
 		// Skip shards that are offline (= for which we have no package list).
 		if _, online := packages[importer.shard]; !online {
@@ -389,11 +327,14 @@ func checkSources() error {
 	}
 
 	// Actually feed all selected packages.
-	var numStarted atomic.Int64
-	var wg sync.WaitGroup
+	var (
+		numStarted atomic.Int64
+		wg         sync.WaitGroup
+		fed        = make([]atomic.Bool, len(packageImporters))
+		shardSem   = make([]chan struct{}, len(packageImporters))
+	)
 	// The loop below spawns one goroutine per package,
 	// which then waits for its shard to become available.
-	shardSem := make([]chan struct{}, len(packageImporters))
 	for idx := range shardSem {
 		shardSem[idx] = make(chan struct{}, *feedParallelPerShard)
 	}
@@ -433,6 +374,7 @@ func checkSources() error {
 				log.Print(err)
 				return
 			}
+			fed[shardIdx].Store(true)
 			successfulSanityFeed.Inc()
 
 			if needRefeed {
@@ -443,31 +385,9 @@ func checkSources() error {
 		})
 	}
 	wg.Wait()
-
-	// Garbage-collect all packages that have not been confirmed.
-	for _, importer := range packageImporters {
-		for p, status := range packages[importer.shard] {
-			if status != Present {
-				continue
-			}
-
-			log.Printf("garbage-collecting %q on shard %s\n", p, importer.shard)
-			if *dryRun {
-				continue
-			}
-
-			//importer := packageImporters[shardmapping.TaskIdxForPackage(p, len(packageImporters))]
-			if _, err := importer.GarbageCollect(context.Background(), &packageimporterpb.GarbageCollectRequest{
-				SourcePackage: p,
-			}); err != nil {
-				log.Printf("Could not garbage-collect package %q on shard %s: %v\n", p, importer.shard, err)
-				continue
-			}
-
-			successfulGarbageCollect.Inc()
-		}
-	}
-	return nil
+	return mergeShards(shardPkgs, func(shardIdx int) bool {
+		return mergeAll || fed[shardIdx].Load()
+	})
 }
 
 // Passing a nil keyring strips the PGP signature without verifying
@@ -515,6 +435,11 @@ func main() {
 		}
 	}
 
+	// Triggers a merge on all package importers on SIGHUP,
+	// e.g. to immediately roll out changes to index merging.
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGHUP)
+
 	empty, err := importersEmpty()
 	if err != nil {
 		log.Fatal(err)
@@ -523,42 +448,30 @@ func main() {
 		// Do one merge, then exit.
 		// In a goroutine, so that the HTTP server comes up.
 		go func() {
-			if err := checkSources(); err != nil {
+			if err := checkSources(true); err != nil {
 				log.Fatal(err)
 			}
-			log.Printf("initial feed done, triggering merges on all %d shards", len(shards))
-			mergeAllNow()
 			log.Printf("initial import done: all %d shards merged", len(shards))
 			os.Exit(0)
 		}()
 	} else {
-		// Calls /merge once appropriate.
-		go mergeIfInactive()
-
-		// Calls checkSources() every hour
+		// Calls checkSources() every hour, and right away on SIGHUP.
 		go func() {
+			mergeAll := false
 			for {
-				if err := checkSources(); err != nil {
+				if err := checkSources(mergeAll); err != nil {
 					log.Printf("checkSources: %v (retry: in 1h)", err)
 				}
-				time.Sleep(1 * time.Hour)
+				select {
+				case <-time.After(1 * time.Hour):
+					mergeAll = false
+				case <-sig:
+					log.Printf("received SIGHUP, requesting merge on all package importers")
+					mergeAll = true
+				}
 			}
 		}()
 	}
-
-	// Triggers a merge on all package importers on SIGHUP,
-	// e.g. to immediately roll out changes to index merging.
-	sig := make(chan os.Signal, 1)
-	signal.Notify(sig, syscall.SIGHUP)
-	go func() {
-		for range sig {
-			log.Printf("received SIGHUP, requesting merge on all package importers")
-			for i := 0; i < len(packageImporters); i++ {
-				log.Printf("requesting merge on package importer %d", i)
-				requestMerge(i)
-			}
-		}
-	}()
 
 	http.Handle("GET /metrics", promhttp.Handler())
 

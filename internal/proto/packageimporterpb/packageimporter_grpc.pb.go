@@ -21,10 +21,9 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	PackageImporter_Packages_FullMethodName       = "/packageimporterpb.PackageImporter/Packages"
-	PackageImporter_Import_FullMethodName         = "/packageimporterpb.PackageImporter/Import"
-	PackageImporter_Merge_FullMethodName          = "/packageimporterpb.PackageImporter/Merge"
-	PackageImporter_GarbageCollect_FullMethodName = "/packageimporterpb.PackageImporter/GarbageCollect"
+	PackageImporter_Packages_FullMethodName = "/packageimporterpb.PackageImporter/Packages"
+	PackageImporter_Import_FullMethodName   = "/packageimporterpb.PackageImporter/Import"
+	PackageImporter_Merge_FullMethodName    = "/packageimporterpb.PackageImporter/Merge"
 )
 
 // PackageImporterClient is the client API for PackageImporter service.
@@ -36,7 +35,6 @@ type PackageImporterClient interface {
 	Packages(ctx context.Context, in *PackagesRequest, opts ...grpc.CallOption) (*PackagesReply, error)
 	Import(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[ImportRequest, ImportReply], error)
 	Merge(ctx context.Context, in *MergeRequest, opts ...grpc.CallOption) (*MergeReply, error)
-	GarbageCollect(ctx context.Context, in *GarbageCollectRequest, opts ...grpc.CallOption) (*GarbageCollectReply, error)
 }
 
 type packageImporterClient struct {
@@ -80,16 +78,6 @@ func (c *packageImporterClient) Merge(ctx context.Context, in *MergeRequest, opt
 	return out, nil
 }
 
-func (c *packageImporterClient) GarbageCollect(ctx context.Context, in *GarbageCollectRequest, opts ...grpc.CallOption) (*GarbageCollectReply, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(GarbageCollectReply)
-	err := c.cc.Invoke(ctx, PackageImporter_GarbageCollect_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 // PackageImporterServer is the server API for PackageImporter service.
 // All implementations must embed UnimplementedPackageImporterServer
 // for forward compatibility.
@@ -99,7 +87,6 @@ type PackageImporterServer interface {
 	Packages(context.Context, *PackagesRequest) (*PackagesReply, error)
 	Import(grpc.ClientStreamingServer[ImportRequest, ImportReply]) error
 	Merge(context.Context, *MergeRequest) (*MergeReply, error)
-	GarbageCollect(context.Context, *GarbageCollectRequest) (*GarbageCollectReply, error)
 	mustEmbedUnimplementedPackageImporterServer()
 }
 
@@ -118,9 +105,6 @@ func (UnimplementedPackageImporterServer) Import(grpc.ClientStreamingServer[Impo
 }
 func (UnimplementedPackageImporterServer) Merge(context.Context, *MergeRequest) (*MergeReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method Merge not implemented")
-}
-func (UnimplementedPackageImporterServer) GarbageCollect(context.Context, *GarbageCollectRequest) (*GarbageCollectReply, error) {
-	return nil, status.Error(codes.Unimplemented, "method GarbageCollect not implemented")
 }
 func (UnimplementedPackageImporterServer) mustEmbedUnimplementedPackageImporterServer() {}
 func (UnimplementedPackageImporterServer) testEmbeddedByValue()                         {}
@@ -186,24 +170,6 @@ func _PackageImporter_Merge_Handler(srv interface{}, ctx context.Context, dec fu
 	return interceptor(ctx, in, info, handler)
 }
 
-func _PackageImporter_GarbageCollect_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(GarbageCollectRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(PackageImporterServer).GarbageCollect(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: PackageImporter_GarbageCollect_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(PackageImporterServer).GarbageCollect(ctx, req.(*GarbageCollectRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 // PackageImporter_ServiceDesc is the grpc.ServiceDesc for PackageImporter service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -218,10 +184,6 @@ var PackageImporter_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Merge",
 			Handler:    _PackageImporter_Merge_Handler,
-		},
-		{
-			MethodName: "GarbageCollect",
-			Handler:    _PackageImporter_GarbageCollect_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

@@ -31,7 +31,6 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"google.golang.org/grpc"
-	"pault.ag/go/debian/version"
 
 	"github.com/Debian/dcs/internal/proto/packageimporterpb"
 	"github.com/Debian/dcs/internal/proto/sourcebackendpb"
@@ -63,12 +62,6 @@ var (
 			Help: "Successful dpkg source extracts.",
 		})
 
-	successfulGarbageCollects = prometheus.NewCounter(
-		prometheus.CounterOpts{
-			Name: "garbage_collects_successful",
-			Help: "Successful garbage collects.",
-		})
-
 	successfulMerges = prometheus.NewCounter(
 		prometheus.CounterOpts{
 			Name: "merges_successful",
@@ -98,7 +91,6 @@ func init() {
 	prometheus.MustRegister(failedDpkgSourceExtracts)
 	prometheus.MustRegister(failedPackageImports)
 	prometheus.MustRegister(successfulDpkgSourceExtracts)
-	prometheus.MustRegister(successfulGarbageCollects)
 	prometheus.MustRegister(successfulMerges)
 	prometheus.MustRegister(successfulPackageImports)
 	prometheus.MustRegister(successfulPackageIndexes)
@@ -191,14 +183,18 @@ func (s *server) Import(stream packageimporterpb.PackageImporter_ImportServer) e
 }
 
 // Tries to start a merge and errors in case one is already in progress.
-func (s *server) Merge(context.Context, *packageimporterpb.MergeRequest) (*packageimporterpb.MergeReply, error) {
+func (s *server) Merge(ctx context.Context, req *packageimporterpb.MergeRequest) (*packageimporterpb.MergeReply, error) {
+	wanted := req.GetSourcePackage()
+	if len(wanted) == 0 {
+		return nil, fmt.Errorf("BUG: Merge.source_package empty?! (old dcs-feeder?)")
+	}
 	select {
 	case s.mergesem <- struct{}{}: // acquire
 	default:
 		return nil, fmt.Errorf("Merge already in progress, please try again later.")
 	}
 	defer func() { <-s.mergesem }() // release
-	if err := s.mergeToShard(); err != nil {
+	if err := s.mergeToShard(wanted); err != nil {
 		return nil, err
 	}
 	return &packageimporterpb.MergeReply{}, nil
@@ -245,44 +241,6 @@ func (s *server) Packages(ctx context.Context, req *packageimporterpb.PackagesRe
 	}, nil
 }
 
-func (s *server) GarbageCollect(ctx context.Context, req *packageimporterpb.GarbageCollectRequest) (*packageimporterpb.GarbageCollectReply, error) {
-	pkg := req.GetSourcePackage()
-	if pkg == "" {
-		return nil, fmt.Errorf("no source_package provided")
-	}
-
-	names, err := s.packageNames()
-	if err != nil {
-		return nil, err
-	}
-	// Note that the logic is inverted in comparison to earlier in the
-	// code: for listPackages, we want to only return packages that have
-	// been unpacked and indexed (so we strip .idx), but for garbage
-	// collection, we also want to garbage collect packages that were not
-	// indexed for some reason, so we ignore .idx.
-	found := slices.Contains(names, pkg)
-
-	if !found {
-		return nil, fmt.Errorf("no such package")
-	}
-
-	// Delay garbage collection until any in-progress merging is done
-	// to avoid making that merge fail by deleting files from under it.
-	s.mergesem <- struct{}{}        // acquire
-	defer func() { <-s.mergesem }() // release
-
-	// NOTE: s.shardPath/src/pkg stays on disk (queries on the merged
-	// index still read these files) and is deleted in mergeToShard().
-	// (There, the absence of the idx/pkg directory is a signal.)
-
-	if err := os.RemoveAll(filepath.Join(s.shardPath, "idx", pkg)); err != nil {
-		return nil, err
-	}
-
-	successfulGarbageCollects.Inc()
-	return &packageimporterpb.GarbageCollectReply{}, nil
-}
-
 func (s *server) cleanupUnsuccessfulMerges() error {
 	fis, err := os.ReadDir(s.shardPath)
 	if err != nil {
@@ -315,8 +273,13 @@ func (s *server) cleanupUnsuccessfulMerges() error {
 	return firstErr
 }
 
-func (s *server) cleanupUnreferencedSources() error {
+func (s *server) cleanupUnreferencedSources(drop []string) error {
 	log.Printf("cleaning up unreferenced src/pkg")
+
+	dropped := make(map[string]bool, len(drop))
+	for _, pkg := range drop {
+		dropped[pkg] = true
+	}
 
 	// Store all referenced packages in keep.
 	keep := make(map[string]bool)
@@ -356,7 +319,15 @@ func (s *server) cleanupUnreferencedSources() error {
 			// src/i3-wm_4.5.2-1 around, which will be created.
 			keep[tmp] = true
 		}
-		keep[fi.Name()] = true
+		name := fi.Name()
+		if dropped[name] && !keep[name] {
+			log.Printf("deleting idx/%s: not wanted, and no index mentions it anymore", name)
+			if err := os.RemoveAll(filepath.Join(s.shardPath, "idx", name)); err != nil {
+				return err
+			}
+			continue
+		}
+		keep[name] = true
 	}
 
 	// Go through srcs and delete everything not in keep.
@@ -370,46 +341,6 @@ func (s *server) cleanupUnreferencedSources() error {
 		}
 	}
 	return nil
-}
-
-func keepMostRecentVersion(names []string) ([]string, error) {
-	type pkgWithVersion struct {
-		nameWithVersion string
-		ver             version.Version
-	}
-	// mostRecent maps from package name (without version) to pkgWithVersion
-	mostRecent := make(map[string]pkgWithVersion)
-	for _, nameWithVersion := range names {
-		n, v, ok := strings.Cut(nameWithVersion, "_")
-		if !ok {
-			return nil, fmt.Errorf("BUG: unexpected Debian package name %q (no underscore)", nameWithVersion)
-		}
-
-		new, err := version.Parse(v)
-		if err != nil {
-			return nil, fmt.Errorf("BUG: parsing Debian version %q: %v", v, err)
-		}
-		if current, ok := mostRecent[n]; ok {
-			if version.Compare(new, current.ver) > 0 {
-				log.Printf("ignoring old package %s in favor of newer %s", current.nameWithVersion, nameWithVersion)
-				mostRecent[n] = pkgWithVersion{
-					nameWithVersion: nameWithVersion,
-					ver:             new,
-				}
-			}
-		} else {
-			mostRecent[n] = pkgWithVersion{
-				nameWithVersion: nameWithVersion,
-				ver:             new,
-			}
-		}
-	}
-	result := make([]string, 0, len(mostRecent))
-	for _, pwv := range mostRecent {
-		result = append(result, pwv.nameWithVersion)
-	}
-	sort.Strings(result)
-	return result, nil
 }
 
 func (s *server) findBaseForOverlay() (string, error) {
@@ -435,17 +366,29 @@ func (s *server) findBaseForOverlay() (string, error) {
 	return base, nil // create an overlay index
 }
 
+func splitWanted(names []string, wanted []string) (keep, drop []string) {
+	nameWanted := make(map[string]bool, len(wanted))
+	for _, name := range wanted {
+		nameWanted[name] = true
+	}
+	for _, name := range names {
+		if nameWanted[name] {
+			keep = append(keep, name)
+		} else {
+			drop = append(drop, name)
+		}
+	}
+	return keep, drop
+}
+
 // Merges all packages in *unpackedPath into a big index shard.
-func (s *server) mergeToShard() error {
-	names, err := s.packageNames()
+func (s *server) mergeToShard(wanted []string) error {
+	present, err := s.packageNames()
 	if err != nil {
 		return err
 	}
-	names, err = keepMostRecentVersion(names)
-	if err != nil {
-		return err
-	}
-	filesInIndex.Set(float64(len(names)))
+	keep, drop := splitWanted(present, wanted)
+	filesInIndex.Set(float64(len(keep)))
 
 	kind := "full"
 	var hidden []string
@@ -462,7 +405,7 @@ func (s *server) mergeToShard() error {
 			return err
 		}
 		var overlay []string
-		for _, name := range names {
+		for _, name := range keep {
 			if !inBase[name] {
 				overlay = append(overlay, name)
 			}
@@ -471,12 +414,12 @@ func (s *server) mergeToShard() error {
 		// Now, inBase contains packages no longer in names,
 		// i.e. packages which have a newer version in the overlay,
 		// or which were removed from the Debian archive entirely.
-		names = overlay
+		keep = overlay
 		hidden = slices.Sorted(maps.Keys(inBase))
 	}
 
-	indexFiles := make([]string, len(names))
-	for idx, name := range names {
+	indexFiles := make([]string, len(keep))
+	for idx, name := range keep {
 		indexFiles[idx] = filepath.Join(s.shardPath, "idx", name)
 	}
 
@@ -488,7 +431,7 @@ func (s *server) mergeToShard() error {
 		log.Printf("cleanupUnsuccessfulMerges: %v", err)
 	}
 
-	if err := s.cleanupUnreferencedSources(); err != nil {
+	if err := s.cleanupUnreferencedSources(drop); err != nil {
 		log.Printf("cleanupUnreferencedSources: %v", err)
 	}
 

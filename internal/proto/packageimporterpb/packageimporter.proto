@@ -23,16 +23,15 @@ message ImportReply {
 }
 
 message MergeRequest {
+  // The names of all source packages (e.g. “i3-wm_4.13”)
+  // which should be merged into the full index.
+  //
+  // Source packages are garbage-collected
+  // once no merged index references them anymore.
+  repeated string source_package = 1;
 }
 
 message MergeReply {
-}
-
-message GarbageCollectRequest {
-  string source_package = 1;
-}
-
-message GarbageCollectReply {
 }
 
 service PackageImporter {
@@ -43,6 +42,4 @@ service PackageImporter {
   rpc Import(stream ImportRequest) returns (ImportReply) {}
 
   rpc Merge(MergeRequest) returns (MergeReply) {}
-
-  rpc GarbageCollect(GarbageCollectRequest) returns (GarbageCollectReply) {}
 }

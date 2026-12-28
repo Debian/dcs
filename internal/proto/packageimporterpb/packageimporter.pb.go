@@ -208,7 +208,13 @@ func (*ImportReply) Descriptor() ([]byte, []int) {
 }
 
 type MergeRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The names of all source packages (e.g. “i3-wm_4.13”)
+	// which should be merged into the full index.
+	//
+	// Source packages are garbage-collected
+	// once no merged index references them anymore.
+	SourcePackage []string `protobuf:"bytes,1,rep,name=source_package,json=sourcePackage,proto3" json:"source_package,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -241,6 +247,13 @@ func (x *MergeRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use MergeRequest.ProtoReflect.Descriptor instead.
 func (*MergeRequest) Descriptor() ([]byte, []int) {
 	return file_packageimporter_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *MergeRequest) GetSourcePackage() []string {
+	if x != nil {
+		return x.SourcePackage
+	}
+	return nil
 }
 
 type MergeReply struct {
@@ -279,86 +292,6 @@ func (*MergeReply) Descriptor() ([]byte, []int) {
 	return file_packageimporter_proto_rawDescGZIP(), []int{5}
 }
 
-type GarbageCollectRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	SourcePackage string                 `protobuf:"bytes,1,opt,name=source_package,json=sourcePackage,proto3" json:"source_package,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *GarbageCollectRequest) Reset() {
-	*x = GarbageCollectRequest{}
-	mi := &file_packageimporter_proto_msgTypes[6]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GarbageCollectRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GarbageCollectRequest) ProtoMessage() {}
-
-func (x *GarbageCollectRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_packageimporter_proto_msgTypes[6]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GarbageCollectRequest.ProtoReflect.Descriptor instead.
-func (*GarbageCollectRequest) Descriptor() ([]byte, []int) {
-	return file_packageimporter_proto_rawDescGZIP(), []int{6}
-}
-
-func (x *GarbageCollectRequest) GetSourcePackage() string {
-	if x != nil {
-		return x.SourcePackage
-	}
-	return ""
-}
-
-type GarbageCollectReply struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *GarbageCollectReply) Reset() {
-	*x = GarbageCollectReply{}
-	mi := &file_packageimporter_proto_msgTypes[7]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GarbageCollectReply) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GarbageCollectReply) ProtoMessage() {}
-
-func (x *GarbageCollectReply) ProtoReflect() protoreflect.Message {
-	mi := &file_packageimporter_proto_msgTypes[7]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GarbageCollectReply.ProtoReflect.Descriptor instead.
-func (*GarbageCollectReply) Descriptor() ([]byte, []int) {
-	return file_packageimporter_proto_rawDescGZIP(), []int{7}
-}
-
 var File_packageimporter_proto protoreflect.FileDescriptor
 
 const file_packageimporter_proto_rawDesc = "" +
@@ -373,18 +306,15 @@ const file_packageimporter_proto_rawDesc = "" +
 	"\x0esource_package\x18\x01 \x01(\tR\rsourcePackage\x12\x1a\n" +
 	"\bfilename\x18\x02 \x01(\tR\bfilename\x12\x18\n" +
 	"\acontent\x18\x03 \x01(\fR\acontent\"\r\n" +
-	"\vImportReply\"\x0e\n" +
-	"\fMergeRequest\"\f\n" +
+	"\vImportReply\"5\n" +
+	"\fMergeRequest\x12%\n" +
+	"\x0esource_package\x18\x01 \x03(\tR\rsourcePackage\"\f\n" +
 	"\n" +
-	"MergeReply\">\n" +
-	"\x15GarbageCollectRequest\x12%\n" +
-	"\x0esource_package\x18\x01 \x01(\tR\rsourcePackage\"\x15\n" +
-	"\x13GarbageCollectReply2\xe6\x02\n" +
+	"MergeReply2\x80\x02\n" +
 	"\x0fPackageImporter\x12R\n" +
 	"\bPackages\x12\".packageimporterpb.PackagesRequest\x1a .packageimporterpb.PackagesReply\"\x00\x12N\n" +
 	"\x06Import\x12 .packageimporterpb.ImportRequest\x1a\x1e.packageimporterpb.ImportReply\"\x00(\x01\x12I\n" +
-	"\x05Merge\x12\x1f.packageimporterpb.MergeRequest\x1a\x1d.packageimporterpb.MergeReply\"\x00\x12d\n" +
-	"\x0eGarbageCollect\x12(.packageimporterpb.GarbageCollectRequest\x1a&.packageimporterpb.GarbageCollectReply\"\x00B8Z6github.com/Debian/dcs/internal/proto/packageimporterpbb\x06proto3"
+	"\x05Merge\x12\x1f.packageimporterpb.MergeRequest\x1a\x1d.packageimporterpb.MergeReply\"\x00B8Z6github.com/Debian/dcs/internal/proto/packageimporterpbb\x06proto3"
 
 var (
 	file_packageimporter_proto_rawDescOnce sync.Once
@@ -398,28 +328,24 @@ func file_packageimporter_proto_rawDescGZIP() []byte {
 	return file_packageimporter_proto_rawDescData
 }
 
-var file_packageimporter_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_packageimporter_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_packageimporter_proto_goTypes = []any{
-	(*PackagesRequest)(nil),       // 0: packageimporterpb.PackagesRequest
-	(*PackagesReply)(nil),         // 1: packageimporterpb.PackagesReply
-	(*ImportRequest)(nil),         // 2: packageimporterpb.ImportRequest
-	(*ImportReply)(nil),           // 3: packageimporterpb.ImportReply
-	(*MergeRequest)(nil),          // 4: packageimporterpb.MergeRequest
-	(*MergeReply)(nil),            // 5: packageimporterpb.MergeReply
-	(*GarbageCollectRequest)(nil), // 6: packageimporterpb.GarbageCollectRequest
-	(*GarbageCollectReply)(nil),   // 7: packageimporterpb.GarbageCollectReply
+	(*PackagesRequest)(nil), // 0: packageimporterpb.PackagesRequest
+	(*PackagesReply)(nil),   // 1: packageimporterpb.PackagesReply
+	(*ImportRequest)(nil),   // 2: packageimporterpb.ImportRequest
+	(*ImportReply)(nil),     // 3: packageimporterpb.ImportReply
+	(*MergeRequest)(nil),    // 4: packageimporterpb.MergeRequest
+	(*MergeReply)(nil),      // 5: packageimporterpb.MergeReply
 }
 var file_packageimporter_proto_depIdxs = []int32{
 	0, // 0: packageimporterpb.PackageImporter.Packages:input_type -> packageimporterpb.PackagesRequest
 	2, // 1: packageimporterpb.PackageImporter.Import:input_type -> packageimporterpb.ImportRequest
 	4, // 2: packageimporterpb.PackageImporter.Merge:input_type -> packageimporterpb.MergeRequest
-	6, // 3: packageimporterpb.PackageImporter.GarbageCollect:input_type -> packageimporterpb.GarbageCollectRequest
-	1, // 4: packageimporterpb.PackageImporter.Packages:output_type -> packageimporterpb.PackagesReply
-	3, // 5: packageimporterpb.PackageImporter.Import:output_type -> packageimporterpb.ImportReply
-	5, // 6: packageimporterpb.PackageImporter.Merge:output_type -> packageimporterpb.MergeReply
-	7, // 7: packageimporterpb.PackageImporter.GarbageCollect:output_type -> packageimporterpb.GarbageCollectReply
-	4, // [4:8] is the sub-list for method output_type
-	0, // [0:4] is the sub-list for method input_type
+	1, // 3: packageimporterpb.PackageImporter.Packages:output_type -> packageimporterpb.PackagesReply
+	3, // 4: packageimporterpb.PackageImporter.Import:output_type -> packageimporterpb.ImportReply
+	5, // 5: packageimporterpb.PackageImporter.Merge:output_type -> packageimporterpb.MergeReply
+	3, // [3:6] is the sub-list for method output_type
+	0, // [0:3] is the sub-list for method input_type
 	0, // [0:0] is the sub-list for extension type_name
 	0, // [0:0] is the sub-list for extension extendee
 	0, // [0:0] is the sub-list for field type_name
@@ -436,7 +362,7 @@ func file_packageimporter_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_packageimporter_proto_rawDesc), len(file_packageimporter_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   8,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -39,7 +39,6 @@ in
       goAMD64 = "v1";
       feeder.extraFlags = [
         "-mirror_url=http://localhost:8787"
-        "-merge_last_activity=1s"
       ];
       # Set a dcs-web policy override just to exercise that mechanism.
       web.policy = {

@@ -115,6 +115,7 @@ func importTestdata(packageImporterAddr, dataDir string, packages []string) erro
 	//     testdata/pool/main/z/zsh/zsh_5.2-3.dsc
 	//     testdata/pool/main/z/zsh/zsh_5.2.orig.tar.xz]]
 	numPackages := 0
+	var wanted []string
 	for _, files := range testdataFiles {
 		var dsc string
 		var rest []string
@@ -141,6 +142,7 @@ func importTestdata(packageImporterAddr, dataDir string, packages []string) erro
 				continue // not in the list; skip
 			}
 		}
+		wanted = append(wanted, pkg)
 		log.Printf("Importing package %q (files %v, dsc %s)\n", pkg, rest, dsc)
 		for _, file := range append(rest, dsc) {
 			for _, dir := range []string{"idx", "src"} {
@@ -157,7 +159,9 @@ func importTestdata(packageImporterAddr, dataDir string, packages []string) erro
 	// Merge twice to always exercise the overwriting code path (localdcs is
 	// used by endtoend_test.go):
 	for range 2 {
-		if _, err := packageImporter.Merge(context.Background(), &packageimporterpb.MergeRequest{}); err != nil {
+		if _, err := packageImporter.Merge(context.Background(), &packageimporterpb.MergeRequest{
+			SourcePackage: wanted,
+		}); err != nil {
 			return err
 		}
 	}
