@@ -240,7 +240,7 @@ func (o *Opts) Search(w http.ResponseWriter, r *http.Request) error {
 	log.Printf("server-render(%q, %q)\n", src, q)
 
 	if err := validateQuery("?" + q); err != nil {
-		logRejected(cl, q, err)
+		logRejected(ctx, cl, q, err)
 		return httperr.Error(http.StatusBadRequest, fmt.Errorf("Invalid query: %v (see /grep for usage)", err))
 	}
 

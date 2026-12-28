@@ -42,7 +42,8 @@ type AdmissionPolicy struct {
 	// MaxConcurrentPerOwner further limits MaxConcurrent
 	// by applying a per-owner limit (per IP, per API key, etc.).
 	//
-	// Further queries are rejected with HTTP 429 (Too Many Requests).
+	// Further queries wait for a free slot for up to 10s,
+	// and are then rejected with HTTP 429 (Too Many Requests).
 	MaxConcurrentPerOwner int `toml:"max_concurrent_per_owner"`
 
 	// MaxQPSPerOwner limits how many queries per second

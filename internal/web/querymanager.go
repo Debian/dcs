@@ -437,6 +437,25 @@ var errTooManyConcurrentQueries = errors.New("too many concurrent queries, see h
 
 var errTooManyQueriesPerSecond = errors.New("too many queries per second, see https://codesearch.debian.net/faq#throttled")
 
+func (o *Opts) mayStart(owner string) bool {
+	limit := o.policy.Admission.MaxQPSPerOwner
+	if limit <= 0 {
+		return true
+	}
+
+	now := time.Now().Unix()
+	o.ownersMu.Lock()
+	defer o.ownersMu.Unlock()
+	if now != o.startsAt {
+		// A second has passed, replace ownersStarts
+		// with a fresh map to reset the limit.
+		o.ownersStarts = make(map[string]int)
+		o.startsAt = now
+	}
+	o.ownersStarts[owner]++
+	return o.ownersStarts[owner] <= limit
+}
+
 const speedbumpSuffix = "&speedbump=1"
 
 // maybeStartQuerySpeedbumped is a wrapper around maybeStartQuery
@@ -468,34 +487,35 @@ func (o *Opts) maybeStartQuery(ctx context.Context, queryid string, cl client, q
 		return s, true, nil
 	}
 
-	if limit := o.policy.Admission.MaxQPSPerOwner; limit > 0 {
-		now := time.Now().Unix()
-		o.ownersMu.Lock()
-		if now != o.startsAt {
-			// A second has passed, replace ownersStarts
-			// with a fresh map to reset the limit.
-			o.ownersStarts = make(map[string]int)
-			o.startsAt = now
-		}
-		o.ownersStarts[cl.owner()]++
-		tooMany := o.ownersStarts[cl.owner()] > limit
-		o.ownersMu.Unlock()
-		if tooMany {
+	// Wait until the per-owner limits allow the next query,
+	// then reject if that does not happen within 10s.
+	waitCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	owner := cl.owner()
+	for !o.mayStart(owner) {
+		now := time.Now()
+		nextFullSecond := now.Truncate(time.Second).Add(1 * time.Second)
+		select {
+		case <-waitCtx.Done():
+			// We ran out of waiting time.
 			// Reject with HTTP 429 (Too Many Requests).
-			logRejected(cl, query, errTooManyQueriesPerSecond)
+			logRejected(ctx, cl, query, errTooManyQueriesPerSecond)
 			return nil, false, errTooManyQueriesPerSecond
+
+		case <-time.After(nextFullSecond.Sub(now)):
+			// Next second has started,
+			// the check might give a different result now.
 		}
 	}
 
 	releaseOwner := func() {}
 	if o.maxQuerySem != nil {
-		// Reject queries from this owner if this owner
-		// has too many concurrent queries already.
+		// Wait while this owner has too many concurrent queries.
 		owner, unref := o.ownerSlot(cl.owner())
-		if !owner.sem.TryAcquire(1) {
+		if err := owner.sem.Acquire(waitCtx, 1); err != nil {
 			unref()
 			// Reject with HTTP 429 (Too Many Requests).
-			logRejected(cl, query, errTooManyConcurrentQueries)
+			logRejected(ctx, cl, query, errTooManyConcurrentQueries)
 			return nil, false, errTooManyConcurrentQueries
 		}
 		releaseOwner = func() {
@@ -602,8 +622,12 @@ func logReused(s *queryState, cl client) {
 		"apikey", cl.apiKey)
 }
 
-func logRejected(cl client, request string, err error) {
-	slog.Info("query rejected",
+func logRejected(ctx context.Context, cl client, request string, err error) {
+	msg := "query rejected"
+	if ctx.Err() != nil {
+		msg = "query abandoned" // client left while waiting
+	}
+	slog.Info(msg,
 		"request", request,
 		"client_ip", cl.ip,
 		"owner", cl.owner(),

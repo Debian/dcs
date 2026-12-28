@@ -227,7 +227,7 @@ func (a *apiserver) runAndWaitFor(ctx context.Context, cl client, srcLabel prome
 	log.Printf("api(%q, %q, %q)\n", queryid, cl.String(), q)
 
 	if err := validateQuery("?" + q); err != nil {
-		logRejected(cl, q, err)
+		logRejected(ctx, cl, q, err)
 		return nil, httperr.Error(http.StatusBadRequest, fmt.Errorf("Invalid query: %v (see /grep for usage)", err))
 	}
 

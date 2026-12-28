@@ -174,7 +174,7 @@ func (o *Opts) EventsHandler(w http.ResponseWriter, r *http.Request) error {
 
 	log.Printf("[%s] (events) Received query %q\n", src, q)
 	if err := validateQuery("?" + q); err != nil {
-		logRejected(cl, q, err)
+		logRejected(ctx, cl, q, err)
 		b, _ := json.Marshal(struct {
 			Type         string
 			ErrorType    string
