@@ -11,6 +11,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -27,9 +28,12 @@ const showUsage = `usage: /show/package_version/path/to/file?line=139
 
 A path ending in / shows a directory index listing,
 including files which are not indexed and their skip reason.
+The following parameters are available for directory listings:
+  recursive=1  list all files below the directory, not just direct entries
 
 examples:
   /show/i3-wm_4.5.1-1/libi3/
+  /show/i3-wm_4.5.1-1/libi3/?recursive=1
   /show/i3-wm_4.5.1-1/libi3/font.c
   /show/i3-wm_4.5.1-1/libi3/font.c?line=139
   /show/i3-wm_4.5.1-1/libi3/font.c?line=130-140
@@ -94,7 +98,7 @@ func ShowPlain(backends []common.Backend) http.Handler {
 			return err
 		}
 		for param := range r.URL.Query() {
-			if param == "line" || param == "context" {
+			if param == "line" || param == "context" || param == "recursive" {
 				continue
 			}
 			return httperr.Error(http.StatusBadRequest, fmt.Errorf("unexpected query parameter %q. %s", param, showUsage))
@@ -108,7 +112,7 @@ func ShowPlain(backends []common.Backend) http.Handler {
 		if !ok {
 			// The first component after /show/ must always be a package,
 			// so try with a trailing slash in case the URL does not end in /.
-			http.Redirect(w, r, r.URL.EscapedPath()+"/", http.StatusMovedPermanently)
+			http.Redirect(w, r, r.URL.JoinPath("/").String(), http.StatusMovedPermanently)
 			return nil
 		}
 		shard := backends[shardmapping.TaskIdxForPackage(pkg, len(backends))]
@@ -180,6 +184,7 @@ func listFiles(r *http.Request, w http.ResponseWriter, shard common.Backend, fil
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
+	recursive := r.FormValue("recursive") == "1"
 	var entries []dcsFileEntry
 	// .dcs-files separates lines with NUL (\x00),
 	// because paths might contain \n.
@@ -206,6 +211,14 @@ func listFiles(r *http.Request, w http.ResponseWriter, shard common.Backend, fil
 		if isDir {
 			rel += "/"
 		}
+		if name, below, _ := strings.Cut(rel, "/"); below != "" && !recursive {
+			// This file is not directly in the requested directory,
+			// but in a subdirectory (e.g. debian/changelog in the debian/ dir).
+			// Add the name of the subdirectory (e.g. debian/),
+			// which the slices.Compact below will compact to 1 entry.
+			entries = append(entries, dcsFileEntry{path: name + "/"})
+			continue
+		}
 		s, _ := strconv.ParseInt(size, 10, 64)
 		entries = append(entries, dcsFileEntry{
 			path:       rel,
@@ -217,6 +230,10 @@ func listFiles(r *http.Request, w http.ResponseWriter, shard common.Backend, fil
 		return httperr.Error(http.StatusNotFound, fmt.Errorf("file not found: %s", filename))
 	}
 
+	// We have one entry per file in a subdirectory.
+	// Compact the slice to one entry per subdirectory.
+	entries = slices.Compact(entries)
+
 	// Show a plain text listing.
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -224,6 +241,8 @@ func listFiles(r *http.Request, w http.ResponseWriter, shard common.Backend, fil
 	for _, f := range entries {
 		if f.skipReason != "" {
 			fmt.Fprintf(w, "%s\t%d\tnot indexed: %s\n", f.path, f.size, f.skipReason)
+		} else if strings.HasSuffix(f.path, "/") {
+			fmt.Fprintf(w, "%s\n", f.path)
 		} else {
 			fmt.Fprintf(w, "%s\t%d\n", f.path, f.size)
 		}
