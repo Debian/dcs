@@ -83,12 +83,7 @@ func scan(output *stats, vals []uint32) {
 	if or == and {
 		return // constant block: encode() never looks at cnt
 	}
-	// Widen the two groups of byte counts to uint16 lanes (so that
-	// 128+128 = 256 fits), fold them into cnt[b] for b=0..31,
-	// then widen again to the uint32 lanes of output.cnt.
-	sum := acc.GetLo().ExtendToUint16().Add(acc.GetHi().ExtendToUint16())
-	sum.GetLo().ExtendToUint32().Store(output.cnt[0:16])
-	sum.GetHi().ExtendToUint32().Store(output.cnt[16:32])
+	foldCounts(acc, &output.cnt)
 	for _, val := range vals[idx:] {
 		for b := range bits.Len32(val) {
 			output.cnt[b]++
